@@ -64,6 +64,8 @@
 
     本模板附带 GitHub Actions 工作流的 [配置文件](/.github/workflows/install.yml)，CI 检测到 tag 会自动进行打包和发布。默认的配置文件会将 [MFAAvalonia](https://github.com/SweetSmellFox/MFAAvalonia) 与你的项目一同打包和发版。
 
+    要锁定 MaaFramework 版本，请在打包工作流的 `MAAFW_VERSION` 中填写发布标签（如 `v5.16.1`）。留空时使用最新正式版。推送配置变更后，Schema 同步工作流会将该版本的文件更新到 `deps/tools`，拉取这次提交后 VS Code 即可使用对应的 Schema。也可以在 Actions 中手动运行 `Sync JSON Schema Files from MaaFramework`。
+
     > [!NOTE]
     > 第一次操作前，需要**先**修改 GitHub 仓库设置 `Settings` - `Actions` - `General` - `Read and write permissions` - `Save`
 
