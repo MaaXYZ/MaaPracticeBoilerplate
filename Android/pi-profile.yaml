@@ -1,0 +1,6 @@
+assets: ../install
+
+app:
+  # 包名为 com.aliothmoon.maafw.maaxxx，请改为项目独有的小写后缀
+  id: maaxxx
+  label: MaaXXX
