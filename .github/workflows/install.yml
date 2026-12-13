@@ -2,10 +2,10 @@ name: install
 
 env:
   # 版本控制：
-  # - 设置 VERSION 为空字符串时，下载 latest 版本
+  # - 设置 VERSION 为空字符串时，自动选择版本（正式版和 RC 只选稳定版）
   # - 设置 VERSION 为具体版本号时（如 v1.2.3），下载指定版本
   MAAFW_VERSION: ""
-  MFAA_VERSION: ""
+  MXU_VERSION: ""
 
 on:
   push:
@@ -15,6 +15,7 @@ on:
       - "**"
     paths:
       - ".github/workflows/install.yml"
+      - "Android/**"
       - "assets/**"
       - "**.py"
   pull_request:
@@ -22,6 +23,7 @@ on:
       - "**"
     paths:
       - ".github/workflows/install.yml"
+      - "Android/**"
       - "assets/**"
       - "**.py"
   workflow_dispatch:
@@ -62,7 +64,29 @@ jobs:
           echo tag=$tag | tee -a $GITHUB_OUTPUT
           echo is_release=$is_release | tee -a $GITHUB_OUTPUT
           echo is_prerelease=$is_prerelease | tee -a $GITHUB_OUTPUT
+
+      - id: dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE: ${{ steps.set_tag.outputs.is_release == 'true' && (steps.set_tag.outputs.is_prerelease == 'false' || contains(steps.set_tag.outputs.tag, '-rc.')) }}
+        run: |
+          # MXU 的 beta 标签也可能未标记 prerelease，正式版和 RC 需同时检查标签。
+          resolve_release() {
+            local ref="?per_page=100"
+            if [[ -n "$2" ]]; then ref="/tags/$2"; fi
+            gh api "repos/$1/releases$ref" | jq -er --argjson stable "$STABLE" '
+              (if type == "array" then . else [.] end) |
+              first(.[] | select(.draft == false)
+                | select(($stable | not) or (.prerelease == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))))
+                | .tag_name)'
+          }
+          maafw=$(resolve_release MaaXYZ/MaaFramework "$MAAFW_VERSION")
+          mxu=$(resolve_release MistEO/MXU "$MXU_VERSION")
+          echo "maafw_version=$maafw" | tee -a "$GITHUB_OUTPUT"
+          echo "mxu_version=$mxu" | tee -a "$GITHUB_OUTPUT"
     outputs:
+      maafw_version: ${{ steps.dependencies.outputs.maafw_version }}
+      mxu_version: ${{ steps.dependencies.outputs.mxu_version }}
       tag: ${{ steps.set_tag.outputs.tag }}
       is_release: ${{ steps.set_tag.outputs.is_release }}
       is_prerelease: ${{ steps.set_tag.outputs.is_prerelease }}
@@ -72,76 +96,108 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        os: [win, macos, linux, android]
+        os: [win, macos, linux]
         arch: [aarch64, x86_64]
       fail-fast: false
-
+    env:
+      PLATFORM: ${{ matrix.os }}-${{ matrix.arch }}
+      TAG: ${{ needs.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
+      - run: git submodule update --init assets/MaaCommonAssets
 
-      - name: Download MaaFramework
-        uses: robinraju/release-downloader@v1
-        with:
-          repository: MaaXYZ/MaaFramework
-          fileName: "MAA-${{ matrix.os }}-${{ matrix.arch }}*"
-          latest: ${{ env.MAAFW_VERSION == '' }}
-          tag: ${{ env.MAAFW_VERSION }}
-          out-file-path: "deps"
-          extract: true
-
-      - name: Download MFAAvalonia
-        if: matrix.os != 'android'
-        id: download_mfa
-        uses: robinraju/release-downloader@v1
-        with:
-          repository: SweetSmellFox/MFAAvalonia
-          fileName: "MFAAvalonia-*-${{ (matrix.os == 'win' && 'win') || (matrix.os == 'macos' && 'osx') || (matrix.os == 'linux' && 'linux') }}-${{ (matrix.arch == 'x86_64' && 'x64') || (matrix.arch == 'aarch64' && 'arm64') }}*"
-          latest: ${{ env.MFAA_VERSION == '' }}
-          tag: ${{ env.MFAA_VERSION }}
-          out-file-path: "MFA"
-          extract: true
-
-      - name: Clean up MFAAvalonia archive
-        if: matrix.os != 'android'
-        shell: bash
+      - name: Download MaaFramework and MXU
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAAFW_TAG: ${{ needs.meta.outputs.maafw_version }}
+          MXU_TAG: ${{ needs.meta.outputs.mxu_version }}
         run: |
-          ARCHIVE_FILE_PATH="${{ fromJson(steps.download_mfa.outputs.downloaded_files)[0] }}"
-          rm -f "${ARCHIVE_FILE_PATH}"
-          echo "Archive cleanup command executed for MFAAvalonia."
+          gh release download "$MAAFW_TAG" -R MaaXYZ/MaaFramework -p "MAA-$PLATFORM-*.zip"
+          unzip -q MAA-*.zip -d deps
+          gh release download "$MXU_TAG" -R MistEO/MXU -p "MXU-$PLATFORM-*"
+          mkdir install
+          case "${{ matrix.os }}" in
+            win)   unzip -q MXU-*.zip mxu.exe -d install ;;
+            macos) tar -xzf MXU-*.tar.gz -C install ./mxu.app ;;
+            linux) tar -xzf MXU-*.tar.gz -C install ./mxu ;;
+          esac
 
-      - name: Remove built-in runtime in MFA
-        if: matrix.os != 'android'
-        shell: bash
-        run: |
-          rm -rf MFA/runtimes
-      
       - name: Install
-        shell: bash
         run: |
-          if [[ "${{ matrix.os }}" != "android" ]]; then
-            if [ -d "MFA" ]; then
-              echo "Copying MFA files to install directory..."
-              mkdir -p install
-              rsync -av --ignore-existing MFA/ install/
-              echo "MFA files copied successfully."
-            else
-              echo "MFA directory not found, skipping copy."
-            fi
-          else
-            echo "Skipping copy MFA for Android."
-          fi
-
-          cd tools/
-          python -m pip install -r ./requirements.txt
-          python ./install.py ${{ needs.meta.outputs.tag }} ${{ matrix.os }} ${{ matrix.arch }}
-          cd ..
+          python -m pip install -r tools/requirements.txt
+          python tools/install.py "$TAG" "${{ matrix.os }}" "${{ matrix.arch }}"
+          cd install
+          zip -qry "../MaaXXX-$PLATFORM-$TAG.zip" .
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MaaXXX-${{ matrix.os }}-${{ matrix.arch }}
-          path: "install"
+          name: MaaXXX-${{ env.PLATFORM }}
+          path: MaaXXX-*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  android:
+    needs: meta
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - { arch: arm64, abi: arm64-v8a }
+          # - { arch: x86_64, abi: x86_64 }
+          # - { arch: universal, abi: all }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # MaaFwApp 用主仓库提交数生成 versionCode
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Prepare Android resources
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MAAFW_TAG: ${{ needs.meta.outputs.maafw_version }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          python -m pip install -r tools/requirements.txt
+          python tools/install.py "$TAG" android "${{ matrix.arch }}"
+          cd Android/MaaFwApp
+          python scripts/setup_maa_framework.py --tag "$MAAFW_TAG" --abi ${{ matrix.abi }}
+          if [[ "${{ matrix.abi }}" != all ]]; then
+            echo "build.releaseAbi=${{ matrix.abi }}" >> local.properties
+          fi
+
+      - name: Build release APK
+        working-directory: Android/MaaFwApp
+        env:
+          PI_PROFILE: ${{ github.workspace }}/Android/pi-profile.yaml
+          KEYSTORE_BASE64: ${{ needs.meta.outputs.is_release == 'true' && secrets.KEYSTORE_BASE64 || '' }}
+          KEYSTORE_PASSWORD: ${{ needs.meta.outputs.is_release == 'true' && secrets.KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ needs.meta.outputs.is_release == 'true' && secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ needs.meta.outputs.is_release == 'true' && secrets.KEY_PASSWORD || '' }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          export KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          else
+            echo "::warning::使用临时签名，仅供测试，下次构建的 APK 无法覆盖安装。"
+            export KEY_ALIAS=test KEYSTORE_PASSWORD=android KEY_PASSWORD=android
+            keytool -genkeypair -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -keyalg RSA \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -dname "CN=Test" -validity 3650
+          fi
+          ./gradlew :app:assembleRelease
+          mv app/build/outputs/apk/release/*.apk "MaaXXX-android-${{ matrix.arch }}-$TAG.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MaaXXX-android-${{ matrix.arch }}
+          path: Android/MaaFwApp/MaaXXX-*.apk
+          if-no-files-found: error
+          compression-level: 0
 
   changelog:
     name: Generate changelog
@@ -171,19 +227,14 @@ jobs:
 
   release:
     if: ${{ needs.meta.outputs.is_release == 'true' }}
-    needs: [meta, install, changelog]
+    needs: [meta, install, android, changelog]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: assets
+          merge-multiple: true
 
-      - run: |
-          cd assets
-          for f in *; do
-            (cd $f && zip -r ../$f-${{ needs.meta.outputs.tag }}.zip .)
-          done
-          
       - uses: softprops/action-gh-release@v2
         with:
           files: assets/*

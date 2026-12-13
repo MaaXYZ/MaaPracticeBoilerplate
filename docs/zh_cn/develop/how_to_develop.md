@@ -62,7 +62,14 @@
 
 5. 发布您的版本
 
-    本模板附带 GitHub Actions 工作流的 [配置文件](/.github/workflows/install.yml)，CI 检测到 tag 会自动进行打包和发布。默认的配置文件会将 [MFAAvalonia](https://github.com/SweetSmellFox/MFAAvalonia) 与你的项目一同打包和发版。
+    推送 `v*` 标签后，[发布工作流](/.github/workflows/install.yml) 会打包 Windows、macOS、Linux 的 [MXU](https://github.com/MistEO/MXU) 桌面版和 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) Android APK。正式版（如 `v1.0.0`）和 RC（如 `v1.0.0-rc.1`）只使用正式版 MaaFramework 和 MXU。其他构建允许预发布依赖。可在工作流顶部指定依赖版本。
+
+    Android 发版前请检查以下配置：
+
+    - 在 [打包配方](/Android/pi-profile.yaml) 修改包名后缀和应用名称，并在 `assets/interface.json` 填写自己的 GitHub 仓库地址。默认打包 PI 资源和 OCR 模型，需要自定义 Agent 时请参考 [MaaFwApp 接入说明](https://github.com/Aliothmoon/MaaFwApp/blob/v0.2.2/INTEGRATION.md)。
+    - 默认仅构建 arm64。需要 x86_64 或通用包时，取消工作流中 `android` 矩阵对应行的注释。
+    - 在仓库的 `Settings → Secrets and variables → Actions` 添加 `KEYSTORE_BASE64`（签名文件的 Base64）、`KEYSTORE_PASSWORD`（密钥库密码）、`KEY_ALIAS`（密钥别名）和 `KEY_PASSWORD`（密钥密码）。请备份并持续使用同一密钥。非标签构建或未配置 `KEYSTORE_BASE64` 时使用临时签名，仅供测试，下次安装需卸载旧包，会丢失应用数据。
+    - 分发时请保留各组件的许可证，并查看 [MaaFwApp 的 AGPL-3.0 许可证](https://github.com/Aliothmoon/MaaFwApp/blob/v0.2.2/LICENSE)。
 
     > [!NOTE]
     > 第一次操作前，需要**先**修改 GitHub 仓库设置 `Settings` - `Actions` - `General` - `Read and write permissions` - `Save`
