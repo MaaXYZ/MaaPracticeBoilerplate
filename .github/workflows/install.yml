@@ -113,7 +113,7 @@ jobs:
           MXU_TAG: ${{ needs.meta.outputs.mxu_version }}
         run: |
           gh release download "$MAAFW_TAG" -R MaaXYZ/MaaFramework -p "MAA-$PLATFORM-*.zip"
-          unzip -q MAA-*.zip -d deps
+          unzip -q MAA-*.zip "bin/*" "share/MaaAgentBinary/*" -d deps
           gh release download "$MXU_TAG" -R MistEO/MXU -p "MXU-$PLATFORM-*"
           mkdir install
           case "${{ matrix.os }}" in
