@@ -136,6 +136,17 @@ jobs:
         with:
           fetch-depth: 0 # MaaFwApp 用主仓库提交数生成 versionCode
           submodules: true
+          persist-credentials: false
+
+      - name: Download latest stable MaaFwApp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh release view -R Aliothmoon/MaaFwApp --json tagName -q .tagName)
+          echo "MaaFwApp $version"
+          gh release download "$version" -R Aliothmoon/MaaFwApp --archive tar.gz -O "$RUNNER_TEMP/MaaFwApp.tar.gz"
+          mkdir -p Android/MaaFwApp
+          tar -xzf "$RUNNER_TEMP/MaaFwApp.tar.gz" --strip-components=1 -C Android/MaaFwApp
 
       - uses: actions/setup-java@v4
         with:
@@ -160,6 +171,12 @@ jobs:
         working-directory: Android/MaaFwApp
         env:
           PI_PROFILE: ${{ github.workspace }}/Android/pi-profile.yaml
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: BUILD_VERSION_NAME="${TAG#v}" ./gradlew :app:assembleRelease
+
+      - name: Sign release APK
+        working-directory: Android/MaaFwApp
+        env:
           KEYSTORE_BASE64: ${{ needs.meta.outputs.is_release == 'true' && secrets.KEYSTORE_BASE64 || '' }}
           KEYSTORE_PASSWORD: ${{ needs.meta.outputs.is_release == 'true' && secrets.KEYSTORE_PASSWORD || '' }}
           KEY_ALIAS: ${{ needs.meta.outputs.is_release == 'true' && secrets.KEY_ALIAS || '' }}
@@ -175,8 +192,10 @@ jobs:
             keytool -genkeypair -keystore "$KEYSTORE_PATH" -alias "$KEY_ALIAS" -keyalg RSA \
               -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" -dname "CN=Test" -validity 3650
           fi
-          ./gradlew :app:assembleRelease
-          mv app/build/outputs/apk/release/*.apk "MaaXXX-android-${{ matrix.arch }}-$TAG.apk"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "MaaXXX-android-${{ matrix.arch }}-$TAG.apk" app/build/outputs/apk/release/*.apk
 
       - uses: actions/upload-artifact@v4
         with:

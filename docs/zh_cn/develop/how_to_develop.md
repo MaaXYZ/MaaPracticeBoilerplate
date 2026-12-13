@@ -62,14 +62,14 @@
 
 5. 发布您的版本
 
-    推送 `v*` 标签后，[发布工作流](/.github/workflows/install.yml) 会打包 Windows、macOS、Linux 的 [MXU](https://github.com/MistEO/MXU) 桌面版和 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) Android APK。所有构建都使用最新发布的 MaaFramework 和 MXU，包括预发布版。
+    推送 `v*` 标签后，[发布工作流](/.github/workflows/install.yml) 会打包 Windows、macOS、Linux 的 [MXU](https://github.com/MistEO/MXU) 桌面版和 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) Android APK。所有构建都使用最新发布的 MaaFramework 和 MXU，包括预发布版。Android 构建会自动下载 MaaFwApp 最新正式版的源码，无需维护 UI 子模块。
 
     Android 发版前请检查以下配置：
 
-    - 在 [打包配方](/Android/pi-profile.yaml) 修改包名后缀和应用名称，并在 `assets/interface.json` 填写自己的 GitHub 仓库地址。默认打包 PI 资源和 OCR 模型，需要自定义 Agent 时请参考 [MaaFwApp 接入说明](https://github.com/Aliothmoon/MaaFwApp/blob/v0.2.2/INTEGRATION.md)。
+    - 在 [打包配方](/Android/pi-profile.yaml) 修改包名后缀和应用名称，并在 `assets/interface.json` 填写自己的 GitHub 仓库地址。默认打包 PI 资源和 OCR 模型，需要自定义 Agent 时请参考 [MaaFwApp 接入说明](https://github.com/Aliothmoon/MaaFwApp/blob/main/INTEGRATION.md)。
     - 默认仅构建 arm64。需要 x86_64 或通用包时，取消工作流中 `android` 矩阵对应行的注释。
     - 在仓库的 `Settings → Secrets and variables → Actions` 添加 `KEYSTORE_BASE64`（签名文件的 Base64）、`KEYSTORE_PASSWORD`（密钥库密码）、`KEY_ALIAS`（密钥别名）和 `KEY_PASSWORD`（密钥密码）。请备份并持续使用同一密钥。非标签构建或未配置 `KEYSTORE_BASE64` 时使用临时签名，仅供测试，下次安装需卸载旧包，会丢失应用数据。
-    - 分发时请保留各组件的许可证，并查看 [MaaFwApp 的 AGPL-3.0 许可证](https://github.com/Aliothmoon/MaaFwApp/blob/v0.2.2/LICENSE)。
+    - 分发时请保留各组件的许可证，并查看 [MaaFwApp 的 AGPL-3.0 许可证](https://github.com/Aliothmoon/MaaFwApp/blob/main/LICENSE)。
 
     > [!NOTE]
     > 第一次操作前，需要**先**修改 GitHub 仓库设置 `Settings` - `Actions` - `General` - `Read and write permissions` - `Save`
