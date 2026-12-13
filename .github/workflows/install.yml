@@ -1,12 +1,5 @@
 name: install
 
-env:
-  # 版本控制：
-  # - 设置 VERSION 为空字符串时，自动选择版本（正式版和 RC 只选稳定版）
-  # - 设置 VERSION 为具体版本号时（如 v1.2.3），下载指定版本
-  MAAFW_VERSION: ""
-  MXU_VERSION: ""
-
 on:
   push:
     tags:
@@ -68,20 +61,13 @@ jobs:
       - id: dependencies
         env:
           GH_TOKEN: ${{ github.token }}
-          STABLE: ${{ steps.set_tag.outputs.is_release == 'true' && (steps.set_tag.outputs.is_prerelease == 'false' || contains(steps.set_tag.outputs.tag, '-rc.')) }}
         run: |
-          # MXU 的 beta 标签也可能未标记 prerelease，正式版和 RC 需同时检查标签。
-          resolve_release() {
-            local ref="?per_page=100"
-            if [[ -n "$2" ]]; then ref="/tags/$2"; fi
-            gh api "repos/$1/releases$ref" | jq -er --argjson stable "$STABLE" '
-              (if type == "array" then . else [.] end) |
-              first(.[] | select(.draft == false)
-                | select(($stable | not) or (.prerelease == false and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))))
-                | .tag_name)'
+          # 所有构建都使用最新发布的版本，包括预发布版。
+          latest_release() {
+            gh api "repos/$1/releases" | jq -er 'first(.[] | select(.draft == false) | .tag_name)'
           }
-          maafw=$(resolve_release MaaXYZ/MaaFramework "$MAAFW_VERSION")
-          mxu=$(resolve_release MistEO/MXU "$MXU_VERSION")
+          maafw=$(latest_release MaaXYZ/MaaFramework)
+          mxu=$(latest_release MistEO/MXU)
           echo "maafw_version=$maafw" | tee -a "$GITHUB_OUTPUT"
           echo "mxu_version=$mxu" | tee -a "$GITHUB_OUTPUT"
     outputs:

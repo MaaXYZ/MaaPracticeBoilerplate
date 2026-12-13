@@ -62,7 +62,7 @@
 
 5. 发布您的版本
 
-    推送 `v*` 标签后，[发布工作流](/.github/workflows/install.yml) 会打包 Windows、macOS、Linux 的 [MXU](https://github.com/MistEO/MXU) 桌面版和 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) Android APK。正式版（如 `v1.0.0`）和 RC（如 `v1.0.0-rc.1`）只使用正式版 MaaFramework 和 MXU。其他构建允许预发布依赖。可在工作流顶部指定依赖版本。
+    推送 `v*` 标签后，[发布工作流](/.github/workflows/install.yml) 会打包 Windows、macOS、Linux 的 [MXU](https://github.com/MistEO/MXU) 桌面版和 [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) Android APK。所有构建都使用最新发布的 MaaFramework 和 MXU，包括预发布版。
 
     Android 发版前请检查以下配置：
 
